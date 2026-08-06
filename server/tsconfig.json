@@ -13,7 +13,7 @@
     },
     "include": [
         "./**/*.ts"
-    ],
+, "models/User.ts"    ],
     "exclude": [
         "node_modules"
     ]
