@@ -13,6 +13,7 @@ import RestaurantReviews from "../components/restaurant/RestaurantReviews.tsx";
 import BookingWidget from "../components/restaurant/BookingWidget.tsx";
 // import { dummyAvailability } from "../assets/assets.ts";
 import api from "../lib/api.ts";
+import { getLocalDateString } from "../lib/format.ts";
 
 export default function RestaurantDetail() {
     const { slug } = useParams<{ slug: string }>();
@@ -39,7 +40,7 @@ export default function RestaurantDetail() {
                 setRestaurant(res.data)
 
                 // Initialize booking values
-                const today = new Date().toISOString().split("T")[0];
+                const today = getLocalDateString();
                 setSelectedDate(today);
             } catch (error: any) {
                 toast.error(error?.response?.data?.message || error?.message);
@@ -115,7 +116,10 @@ export default function RestaurantDetail() {
                         <BookingWidget
                             restaurant={restaurant}
                             selectedDate={selectedDate}
-                            setSelectedDate={setSelectedDate}
+                            setSelectedDate={(d) => {
+                                setSelectedDate(d);
+                                setSelectedSlot("");
+                            }}
                             selectedGuests={selectedGuests}
                             setSelectedGuests={setSelectedGuests}
                             selectedSlot={selectedSlot}

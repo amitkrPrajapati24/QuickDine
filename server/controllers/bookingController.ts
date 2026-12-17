@@ -4,18 +4,39 @@ import { Response } from "express";
 import { AuthRequest } from "../middlewares/auth.js";
 import { Restaurant } from "../models/Restaurants.js";
 import { Booking } from "../models/Booking.js";
+import { parseUtcDayRange } from "../utils/dateRange.js";
 
 // Create a new booking
 // POST /api/bookings
 // @access Private
 export const createBooking = async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { restaurantId, date, time, guests, occasion, specialRequests } = req.body;
+        const { restaurantId, date, time, guests, occasion, specialRequests, specialRequest } = req.body;
         if (!restaurantId || !date || !time || !guests) {
             res.status(400).json({ message: "Please provide all required reservation details" });
             return;
         }
-     // Check if restaurant exists
+
+        const requestedGuests = Number(guests);
+        if (!Number.isInteger(requestedGuests) || requestedGuests < 1) {
+            res.status(400).json({ message: "Please provide a valid number of guests" });
+            return;
+        }
+
+        const dayRange = parseUtcDayRange(String(date));
+        if (!dayRange) {
+            res.status(400).json({ message: "Please provide a valid reservation date" });
+            return;
+        }
+
+        const now = new Date();
+        const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+        if (dayRange.dayStart.getTime() < todayUtc.getTime() - 24 * 60 * 60 * 1000) {
+            res.status(400).json({ message: "Cannot create a booking for a past date" });
+            return;
+        }
+
+        // Check if restaurant exists
         const restaurant = await Restaurant.findById(restaurantId);
         if (!restaurant) {
             res.status(404).json({ message: "Restaurant not found" });
@@ -23,43 +44,49 @@ export const createBooking = async (req: AuthRequest, res: Response): Promise<vo
         }
 
         // Verify restaurant is approved
-
         if (restaurant.status !== "approved") {
             res.status(400).json({ message: "Reservations are not open for this restaurant yet" });
             return;
         }
-     // Verify seat availability 
-        const requestedGuests = Number(guests);
+
+        if (!restaurant.availableSlots.includes(time)) {
+            res.status(400).json({ message: "Selected time slot is not available for this restaurant" });
+            return;
+        }
+
+        // Verify seat availability
         const existingBookings = await Booking.find({
             restaurant: restaurantId,
-            date: new Date(date),
+            date: { $gte: dayRange.dayStart, $lt: dayRange.dayEnd },
             time,
             status: "confirmed",
         });
 
         const bookedSeats = existingBookings.reduce((sum, b) => sum + b.guests, 0);
         const totalSeats = restaurant.totalSeats || 20;
-        const availableSeats = totalSeats - bookedSeats;
+        const availableSeats = Math.max(0, totalSeats - bookedSeats);
 
         if (requestedGuests > availableSeats) {
             res.status(400).json({
                 message: `Unable to reserve. Only ${availableSeats} seats are available for this time slot.`,
             });
-            
+            return;
         }
+
+        const note = specialRequest ?? specialRequests;
 
         const booking = await Booking.create({
             user: req.user?._id,
             restaurant: restaurantId,
-            date: new Date(date),
+            date: dayRange.dayStart,
             time,
-            guests: Number(guests),
+            guests: requestedGuests,
             occasion,
-            specialRequests,
+            specialRequest: note,
             status: "confirmed",
         });
 
-        const populatedBooking = await booking.populate("restaurant", "name location image address");
+        const populatedBooking = await booking.populate("restaurant", "name location image address slug cuisine");
         res.status(201).json(populatedBooking);
     } catch (error: any) {
         console.error(error);
@@ -72,7 +99,9 @@ export const createBooking = async (req: AuthRequest, res: Response): Promise<vo
 // @access Private
 export const getMyBooking = async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const bookings = await Booking.find({ user: req.user?._id }).populate("restaurant", "name location image address slug").sort({ date: -1, time: -1 });
+        const bookings = await Booking.find({ user: req.user?._id })
+            .populate("restaurant", "name location image address slug cuisine")
+            .sort({ date: -1, time: -1 });
 
         res.json(bookings);
     } catch (error: any) {
@@ -97,10 +126,15 @@ export const cancelBooking = async (req: AuthRequest, res: Response): Promise<vo
             return;
         }
 
+        if (booking.status === "completed") {
+            res.status(400).json({ message: "Completed bookings cannot be cancelled" });
+            return;
+        }
+
         booking.status = "cancelled";
         await booking.save();
 
-        const populatedBooking = await booking.populate("restaurant", "name location image address");
+        const populatedBooking = await booking.populate("restaurant", "name location image address slug cuisine");
         res.json(populatedBooking);
     } catch (error: any) {
         console.error(error);

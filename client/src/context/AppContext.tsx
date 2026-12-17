@@ -23,7 +23,10 @@ interface AppContextType {
     loading: boolean;
     isAuthenticated: boolean;
     isAuthModalOpen: boolean;
+    authModalTab: "login" | "register";
     setAuthModalOpen: (open: boolean) => void;
+    setAuthModalTab: (tab: "login" | "register") => void;
+    openAuthModal: (tab?: "login" | "register") => void;
     login: (email: string, password: string) => Promise<boolean>;
     register: (name: string, email: string, password: string, phone?: string, role?: string) => Promise<boolean>;
     logout: () => void;
@@ -40,10 +43,15 @@ export const AppContextProvider = ({ children }: Props) => {
     const [token, setToken] = useState<string | null>(localStorage.getItem("token"));
     const [loading, setLoading] = useState<boolean>(true);
     const [isAuthModalOpen, setAuthModalOpen] = useState<boolean>(false);
+    const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
+
+    const openAuthModal = (tab: "login" | "register" = "login") => {
+        setAuthModalTab(tab);
+        setAuthModalOpen(true);
+    };
 
     const login = async (email: string, password: string): Promise<boolean> => {
        try{
-          setLoading(true);
           const res = await api.post("/auth/login", {email,password});
           const {token: userToken, ...userData} = res.data;
 
@@ -54,31 +62,25 @@ export const AppContextProvider = ({ children }: Props) => {
           return true;
 
        } catch (error: any) {
-            toast.error(error?.response?.data?.message);
+            toast.error(error?.response?.data?.message || error?.message || "Failed to sign in");
             return false;
-       }finally{
-        setLoading(false);
        }
-
     };
 
     const register = async (name: string, email: string, password: string, phone?: string, role?: string): Promise<boolean> => {
-try{
-          setLoading(true);
+        try{
           const res = await api.post("/auth/register", {name, email,password,phone,role});
           const {token: userToken, ...userData} = res.data;
 
           localStorage.setItem("token", userToken)
           setToken(userToken)
           setUser(userData)
-          toast.success(`Welcome back Dinezy Club!`)
+          toast.success(`Welcome to Dinezy Club!`)
           return true;
 
        } catch (error: any) {
-            toast.error(error?.response?.data?.message || error?.message);
+            toast.error(error?.response?.data?.message || error?.message || "Failed to create account");
             return false;
-       }finally{
-        setLoading(false);
        }
     };
 
@@ -92,14 +94,14 @@ try{
     useEffect(() => {
         const loadUser = async () => {
             if (token) {
-           try {
-            const res = await api.get("/auth/me")
-            setUser(res.data)
-           } catch ( error: any) {
-            toast.error(error?.response?.data?.message || error?.message);
-             logout()
-
-           }
+                try {
+                    const res = await api.get("/auth/me");
+                    setUser(res.data);
+                } catch {
+                    localStorage.removeItem("token");
+                    setToken(null);
+                    setUser(null);
+                }
             }
             setLoading(false);
         };
@@ -112,7 +114,10 @@ try{
         loading,
         isAuthenticated: !!user,
         isAuthModalOpen,
+        authModalTab,
         setAuthModalOpen,
+        setAuthModalTab,
+        openAuthModal,
         login,
         register,
         logout,

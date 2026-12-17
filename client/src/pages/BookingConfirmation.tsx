@@ -85,8 +85,14 @@ export default function BookingConfirmation() {
         try {
             setConfirming(true);
             // setConfirmedBooking(dummyBookingData);
-            const res = await api.post(`/bookings`, {restaurantId: restaurant._id,
-                time: slot, guests,occasion,specialRequests})
+            const res = await api.post(`/bookings`, {
+                restaurantId: restaurant._id,
+                date,
+                time: slot,
+                guests: Number(guests),
+                occasion,
+                specialRequests,
+            });
                 setConfirmedBooking(res.data)
 
             toast.success("Reservation confirmed!");

@@ -1,21 +1,51 @@
-import { Response } from "express";
+import { Request, Response } from "express";
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
 import { AuthRequest } from "../middlewares/auth.js";
 import { Restaurant } from "../models/Restaurants.js";
-import {v2 as cloudinary} from 'cloudinary'
+import { v2 as cloudinary } from "cloudinary";
 import { Booking } from "../models/Booking.js";
 
-//Helper function to upload buffer to Cloudinary
-const uploadToCloudinary = (fileBuffer: Buffer) : Promise<{secure_url: string }> =>{
-    return new Promise((resolve,reject)=>{
-        const stream = cloudinary.uploader.upload_stream({folder: "QuickDine"}, (error,result)=>{
-                // const stream = cloudinary.uploader.upload_stream({folder: "Dinezy"}, (error,result)=>{
-            if(error) return reject(error);
-              if(!result) return reject(new Error("Upload failed"));
-              resolve({secure_url: result.secure_url})
-        })
-        stream.end(fileBuffer)
-    })
-}
+const UPLOADS_DIR = path.resolve(import.meta.dirname, "..", "uploads");
+let cloudinaryDisabled = false;
+
+// Helper function to upload buffer to Cloudinary
+const uploadToCloudinary = (fileBuffer: Buffer): Promise<{ secure_url: string }> => {
+    return new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream({ folder: "QuickDine", timeout: 8000 }, (error, result) => {
+            if (error) return reject(error);
+            if (!result) return reject(new Error("Upload failed"));
+            resolve({ secure_url: result.secure_url });
+        });
+        stream.end(fileBuffer);
+    });
+};
+
+// Saves image locally if Cloudinary is unavailable or rejects uploads (e.g., 403)
+const saveLocalUpload = async (req: Request, file: Express.Multer.File): Promise<string> => {
+    await fs.mkdir(UPLOADS_DIR, { recursive: true });
+    const rawExt = path.extname(file.originalname || "").toLowerCase();
+    const safeExt = /^\.[a-z0-9]{1,5}$/.test(rawExt) ? rawExt : ".png";
+    const filename = `${crypto.randomUUID()}${safeExt}`;
+    await fs.writeFile(path.join(UPLOADS_DIR, filename), file.buffer);
+    return `${req.protocol}://${req.get("host")}/uploads/${filename}`;
+};
+
+const uploadRestaurantImage = async (req: Request, file: Express.Multer.File): Promise<string> => {
+    if (process.env.CLOUDINARY_URL && !cloudinaryDisabled) {
+        try {
+            const result = await uploadToCloudinary(file.buffer);
+            return result.secure_url;
+        } catch (err: any) {
+            if (err?.http_code === 401 || err?.http_code === 403) {
+                cloudinaryDisabled = true;
+            }
+            console.warn("Cloudinary upload failed, falling back to local storage:", err?.message || err);
+        }
+    }
+    return saveLocalUpload(req, file);
+};
 
 
 // Get owner's restaurant
@@ -64,15 +94,18 @@ export const createOwnerRestaurant = async (req: AuthRequest, res: Response): Pr
         //Handle image
         let imageUrl = "";
         if(req.file){
-            //handle image upload 
-            const result = await uploadToCloudinary(req.file.buffer);
-            imageUrl = result.secure_url;
+            imageUrl = await uploadRestaurantImage(req, req.file);
         }
 
         //Setup parsed tags and slots
-        const parsedTags = typeof tags === "string" ? tags.split(",").map((t)=> t.trim()) : tags || []; // FIXED
-        const parsedSlots = typeof availableSlots === "string" ? availableSlots.split(","). 
-            map((s) => s.trim()) : availableSlots || ["17:00" , "18:00", "19:00", "20:00", "21:00"]
+        const parsedTags = typeof tags === "string"
+            ? tags.split(",").map((t) => t.trim()).filter(Boolean)
+            : Array.isArray(tags) ? tags : [];
+        const parsedSlots = typeof availableSlots === "string"
+            ? availableSlots.split(",").map((s) => s.trim()).filter(Boolean)
+            : Array.isArray(availableSlots) && availableSlots.length > 0
+                ? availableSlots
+                : ["17:00", "18:00", "19:00", "20:00", "21:00"];
 
         const restaurant = await Restaurant.create({
                name,
@@ -118,19 +151,31 @@ export const updateOwnerRestaurant = async (req: AuthRequest, res: Response): Pr
         if(location) restaurant.location = location;
         if(address) restaurant.address = address;
         if(chef) restaurant.chef = chef;
-        if(totalSeats ) restaurant.totalSeats  = totalSeats ;
-        if(tags){
-              restaurant.tags = typeof tags === "string" ? tags.split(",").map((t) => t.trim()) : tags;
+        if (totalSeats !== undefined && totalSeats !== "") {
+            const seatsNum = Number(totalSeats);
+            if (!Number.isInteger(seatsNum) || seatsNum < 1) {
+                res.status(400).json({ message: "Total seats must be a positive integer" });
+                return;
+            }
+            restaurant.totalSeats = seatsNum;
         }
-        if (availableSlots){
-            restaurant.availableSlots =
-             typeof availableSlots === "string" ? availableSlots.split(",").map((s) => s.trim()) : availableSlots;
+        if (tags !== undefined) {
+            restaurant.tags = typeof tags === "string"
+                ? tags.split(",").map((t) => t.trim()).filter(Boolean)
+                : tags;
+        }
+        if (availableSlots !== undefined) {
+            const parsed = typeof availableSlots === "string"
+                ? availableSlots.split(",").map((s) => s.trim()).filter(Boolean)
+                : availableSlots;
+            if (parsed.length > 0) {
+                restaurant.availableSlots = parsed;
+            }
         }
 
         //Handle new image upload if any
-        if(req.file){ // FIXED: removed unused imageUrl
-            const result = await uploadToCloudinary(req.file.buffer);
-            restaurant.image = result.secure_url;
+        if(req.file){
+            restaurant.image = await uploadRestaurantImage(req, req.file);
         }
 
         const updated = await restaurant.save()

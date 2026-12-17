@@ -1,0 +1,12 @@
+{
+  "name": "dinezy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node run-dev.mjs",
+    "start": "node run-dev.mjs",
+    "seed": "npm --prefix server exec tsx seed.ts",
+    "build": "npm --prefix server run build && npm --prefix client run build"
+  }
+}

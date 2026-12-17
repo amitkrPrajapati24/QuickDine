@@ -3,6 +3,7 @@ import React from "react";
 import { Calendar, Users, Clock } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../../lib/api";
+import { formatBookingDate, formatTimeSlot } from "../../lib/format.ts";
 
 interface OwnerBookingsProps {
     bookings: any[];
@@ -53,15 +54,15 @@ export default function OwnerBookings({ bookings, setBookings, totalSeats }: Own
                                         <Users size={12} /> {b.guests} Guests
                                     </span>
                                     <span className="flex items-center gap-1">
-                                        <Clock size={12} /> {b.time} PM
+                                        <Clock size={12} /> {formatTimeSlot(b.time)}
                                     </span>
                                     <span className="flex items-center gap-1">
-                                        <Calendar size={12} /> {new Date(b.date).toLocaleDateString()}
+                                        <Calendar size={12} /> {formatBookingDate(b.date)}
                                     </span>
                                 </div>
-                                {b.specialRequests && (
+                                {(b.specialRequest || b.specialRequests) && (
                                     <p className="text-xs text-secondary/80 bg-secondary/5 px-3 py-1.5 rounded-sm border-l-2 border-secondary mt-2">
-                                        <strong>Requests:</strong> {b.specialRequests}
+                                        <strong>Requests:</strong> {b.specialRequest || b.specialRequests}
                                     </p>
                                 )}
                             </div>

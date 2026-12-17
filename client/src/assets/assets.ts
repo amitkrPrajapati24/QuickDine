@@ -6,6 +6,7 @@ import {
     Building2Icon,
     CroissantIcon,
     FishIcon,
+    FlameIcon,
     GlobeIcon,
     LeafIcon,
     MailIcon,
@@ -81,6 +82,7 @@ export const bottomLinks = [
 ];
 
 export const cuisines = [
+    { name: "Indian", icon: FlameIcon, label: "INDIAN" },
     { name: "Italian", icon: UtensilsCrossedIcon, label: "ITALIAN" },
     { name: "Japanese", icon: FishIcon, label: "SUSHI" },
     { name: "French", icon: CroissantIcon, label: "FRENCH" },

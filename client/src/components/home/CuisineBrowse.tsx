@@ -20,7 +20,7 @@ export default function CuisineBrowse() {
                     EXPLORE ALL <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                 </Link>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
                 {cuisines.map((c) => {
                     const Icon = c.icon;
 

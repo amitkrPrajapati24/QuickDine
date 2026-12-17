@@ -3,23 +3,50 @@ import { Restaurant } from "../models/Restaurants.js";
 import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
 import { Booking } from "../models/Booking.js";
-import { time } from "node:console";
+import { escapeRegex, parseUtcDayRange } from "../utils/dateRange.js";
 
 // Get all restaurants with search and filters
 // GET /api/restaurants
 export const getRestaurants = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { search, priceRange, rating, location, sort } = req.query;
+        const { search, cuisine, priceRange, rating, location, sort, guests, date } = req.query;
 
         // Build query object
         const queryObj: any = { status: "approved" };
+        const andConditions: any[] = [];
 
         if (search) {
-            queryObj.$or = [
-                { name: { $regex: search, $options: "i" } },
-                { tags: { $regex: search, $options: "i" } },
-                { location: { $regex: search, $options: "i" } },
-            ]
+            const safeSearch = escapeRegex(String(search).trim());
+            if (safeSearch) {
+                andConditions.push({
+                    $or: [
+                        { name: { $regex: safeSearch, $options: "i" } },
+                        { cuisine: { $regex: safeSearch, $options: "i" } },
+                        { tags: { $regex: safeSearch, $options: "i" } },
+                        { location: { $regex: safeSearch, $options: "i" } },
+                    ],
+                });
+            }
+        }
+
+        if (cuisine) {
+            const rawCuisines = Array.isArray(cuisine) ? cuisine : [cuisine];
+            const cuisineRegexes = rawCuisines
+                .map((c) => escapeRegex(String(c).trim()))
+                .filter(Boolean)
+                .map((c) => new RegExp(`^${c}$`, "i"));
+            if (cuisineRegexes.length > 0) {
+                andConditions.push({
+                    $or: [
+                        { cuisine: { $in: cuisineRegexes } },
+                        { tags: { $in: cuisineRegexes } },
+                    ],
+                });
+            }
+        }
+
+        if (andConditions.length > 0) {
+            queryObj.$and = andConditions;
         }
 
         if (priceRange) {
@@ -28,11 +55,22 @@ export const getRestaurants = async (req: Request, res: Response): Promise<void>
         }
 
         if (rating) {
-            queryObj.rating = { $gte: parseFloat(rating as string) };
+            const minRating = parseFloat(rating as string);
+            if (!Number.isNaN(minRating)) {
+                queryObj.rating = { $gte: minRating };
+            }
         }
 
         if (location) {
-            queryObj.location = { $regex: location as string, $options: "i" };
+            const safeLocation = escapeRegex(String(location).trim());
+            if (safeLocation) {
+                queryObj.location = { $regex: safeLocation, $options: "i" };
+            }
+        }
+
+        const requestedGuests = guests ? Number(guests) : 0;
+        if (Number.isFinite(requestedGuests) && requestedGuests > 0) {
+            queryObj.totalSeats = { $gte: requestedGuests };
         }
 
         // Sorting
@@ -45,8 +83,41 @@ export const getRestaurants = async (req: Request, res: Response): Promise<void>
             sortOption = { priceRange: -1 };
         }
 
-        const restaurant = await Restaurant.find(queryObj).sort(sortOption);
-        res.json(restaurant);
+        let restaurants = await Restaurant.find(queryObj).sort(sortOption);
+
+        if (date) {
+            const dayRange = parseUtcDayRange(String(date));
+            if (dayRange && restaurants.length > 0) {
+                const minSeatsNeeded = Number.isFinite(requestedGuests) && requestedGuests > 0 ? requestedGuests : 1;
+                const restaurantIds = restaurants.map((r) => r._id);
+                const bookings = await Booking.find({
+                    restaurant: { $in: restaurantIds },
+                    date: { $gte: dayRange.dayStart, $lt: dayRange.dayEnd },
+                    status: "confirmed",
+                });
+
+                const bookingsByRestaurant = new Map<string, Map<string, number>>();
+                for (const b of bookings) {
+                    const rId = b.restaurant.toString();
+                    if (!bookingsByRestaurant.has(rId)) {
+                        bookingsByRestaurant.set(rId, new Map());
+                    }
+                    const slotMap = bookingsByRestaurant.get(rId)!;
+                    slotMap.set(b.time, (slotMap.get(b.time) || 0) + b.guests);
+                }
+
+                restaurants = restaurants.filter((r) => {
+                    const slotMap = bookingsByRestaurant.get(r._id.toString());
+                    const total = r.totalSeats || 20;
+                    return r.availableSlots.some((slot) => {
+                        const booked = slotMap?.get(slot) || 0;
+                        return total - booked >= minSeatsNeeded;
+                    });
+                });
+            }
+        }
+
+        res.json(restaurants);
     } catch (error: any) {
         console.error(error);
         res.status(400).json({ message: error.message });
@@ -130,12 +201,16 @@ export const getRestaurantsAvailability = async (req: Request, res: Response): P
             return;
         }
 
-        const bookingDate = new Date(date as string);
+        const dayRange = parseUtcDayRange(String(date));
+        if (!dayRange) {
+            res.status(400).json({ message: "Please provide a valid date" });
+            return;
+        }
 
         // Get all active bookings on this date for the restaurant
         const bookings = await Booking.find({
             restaurant: restaurant._id,
-            date: bookingDate,
+            date: { $gte: dayRange.dayStart, $lt: dayRange.dayEnd },
             status: "confirmed",
         });
 

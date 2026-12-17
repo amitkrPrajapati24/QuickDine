@@ -11,7 +11,7 @@ import AdminApprovals from "../../components/admin/AdminApprovals.tsx";
 import AdminStats from "../../components/admin/AdminStats.tsx";
 //import { dummyAdminStats, dummyRestaurant } from "../../assets/assets.ts";
 import api from "../../lib/api.ts";
-import toast from "react-hot-toast/headless";
+import toast from "react-hot-toast";
 
 export default function AdminDashboard() {
     const { logout } = useAppContext();
@@ -27,7 +27,7 @@ export default function AdminDashboard() {
         // setLoading(false);
         try {
             setLoading(true);
-            const rRes = await api.get("/admin/restaurnts")
+            const rRes = await api.get("/admin/restaurants")
             setRestaurants(rRes.data)
 
             const sRes = await api.get("/admin/stats")

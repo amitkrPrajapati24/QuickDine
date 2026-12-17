@@ -112,8 +112,8 @@ export default function Search() {
         setTempLocation("");
     };
 
-    const priceOptions = ["$", "$$", "$$$", "$$$$"];
-    const cuisineOptions = ["Italian", "French", "Japanese", "Steakhouse", "Vegetarian"];
+    const priceOptions = ["₹", "₹₹", "₹₹₹", "₹₹₹₹"];
+    const cuisineOptions = ["Indian", "Italian", "French", "Japanese", "Steakhouse", "Vegetarian", "Rooftop"];
 
     return (
         <div className="min-h-screen bg-surface flex flex-col pt-20">

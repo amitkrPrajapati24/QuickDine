@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import Home from "./pages/Home.tsx";
 import Search from "./pages/Search.tsx";
 import RestaurantDetail from "./pages/RestaurantDetail.tsx";
@@ -62,6 +62,7 @@ export default function App() {
                         </ProtectedRoute>
                     } 
                 />
+                <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
         </>
     );

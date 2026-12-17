@@ -7,8 +7,8 @@ const adminRouter = Router()
 adminRouter.use(protect)
 adminRouter.use(adminOnly)
 
-adminRouter.get("restaurants", getAllResturants)
-adminRouter.put("/restaurants/:id/approve", approveResturants) // here i change approveResturant to approveResturants
-adminRouter.get("/stat", getAdminstats)
+adminRouter.get("/restaurants", getAllResturants);
+adminRouter.put("/restaurants/:id/approve", approveResturants); // here i change approveResturant to approveResturants
+adminRouter.get("/stats", getAdminstats);
 
 export default adminRouter

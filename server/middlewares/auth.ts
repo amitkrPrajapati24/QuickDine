@@ -1,8 +1,8 @@
 
 
 
-import {NextFunction, Request, Response} from "express";
-import {IUser} from "../models/User.js";
+import { NextFunction, Request, Response } from "express";
+import { IUser, User } from "../models/User.js";
 import jwt from "jsonwebtoken";
 
 export interface AuthRequest extends Request {
@@ -32,9 +32,10 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
         return;
     }
  }
- if(!token){
-    res.status(401).json({message: "Not authorized, no token"})
- }
+    if (!token) {
+        res.status(401).json({ message: "Not authorized, no token" });
+        return;
+    }
 }
 
 export const adminOnly = (req:AuthRequest,res:Response,next:NextFunction): void=>{
@@ -44,10 +45,10 @@ export const adminOnly = (req:AuthRequest,res:Response,next:NextFunction): void=
         res.status(403).json({message:"Access denied, admin role required"});
     }
 }
-export const ownerOnly = (req:AuthRequest,res:Response,next:NextFunction): void=>{
-    if(req.user && req.user.role === "owner" || req.user.role === "admin" ){
-        next()
-    }else{
-        res.status(403).json({message:"Access denied, restaurant owner role required"});
+export const ownerOnly = (req: AuthRequest, res: Response, next: NextFunction): void => {
+    if (req.user && (req.user.role === "owner" || req.user.role === "admin")) {
+        next();
+    } else {
+        res.status(403).json({ message: "Access denied, restaurant owner role required" });
     }
-}
+};

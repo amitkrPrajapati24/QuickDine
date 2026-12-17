@@ -2,8 +2,7 @@ import { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import {User} from "../models/User.js";
 import bcrypt from "bcrypt";
-// import { AuthRequest } from "../middlewares/auth";
-import { AuthRequest } from "../middlewares/auth";
+import { AuthRequest } from "../middlewares/auth.js";
 
 // Helper to generate JWT token
 const generateToken = (id: string): string => {
@@ -15,29 +14,33 @@ const generateToken = (id: string): string => {
 export const registerUser = async (req: Request, res: Response): Promise<void> => {
     try{
         const { name, email, password, phone, role } = req.body;
-        if(!name || !email || !password){
+        if (!name || !email || !password) {
             res.status(400).json({ message: "Please enter all the required fields" });
             return;
         }
-// Check if user exists
-const userExists = await User.findOne({email})
-if(userExists){
-    res.status(400).json({ message: "User already exists" });
-    return;
-}
+        const normalizedEmail = String(email).trim().toLowerCase();
+        // Only allow standard user or owner self-registration; never admin
+        const assignedRole = role === "owner" ? "owner" : "user";
 
-//Hash password
-const salt = await bcrypt.genSalt(10)
-const hashedPassword = await bcrypt.hash(password, salt)
+        // Check if user exists
+        const userExists = await User.findOne({ email: normalizedEmail });
+        if (userExists) {
+            res.status(400).json({ message: "User already exists" });
+            return;
+        }
 
-//Create user
-const user = await User.create({
-    name,
-    email,
-    password: hashedPassword,
-    phone,
-    role,
-})
+        //Hash password
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(password, salt);
+
+        //Create user
+        const user = await User.create({
+            name,
+            email: normalizedEmail,
+            password: hashedPassword,
+            phone: phone?.trim() || undefined,
+            role: assignedRole,
+        });
 
 if(user){
     res.status(201).json({
@@ -63,14 +66,14 @@ if(user){
 //POST /api/auth/login
 export const loginUser = async (req: Request, res: Response): Promise<void> => {
     try{
-                const { email, password, } = req.body;
-        if(!email || !password){
+        const { email, password } = req.body;
+        if (!email || !password) {
             res.status(400).json({ message: "Please provide email and password" });
             return;
         }
-// Check for user
-
-const user = await User.findOne({email})
+        // Check for user
+        const normalizedEmail = String(email).trim().toLowerCase();
+        const user = await User.findOne({ email: normalizedEmail });
 if(!user){
     res.status(401).json({ message: "Invalid email or password" });
     return;

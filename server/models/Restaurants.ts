@@ -19,7 +19,7 @@ export interface IRestaurant extends Document {
     owner: Types.ObjectId;
     status: "pending" | "approved" | "rejected";
     totalSeats: number;
-    createAt: Date;
+    createdAt: Date;
     updatedAt: Date;
 }
 
