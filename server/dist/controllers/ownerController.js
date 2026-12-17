@@ -1,10 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { Restaurant } from "../models/Restaurants.js";
 import { v2 as cloudinary } from "cloudinary";
 import { Booking } from "../models/Booking.js";
-const UPLOADS_DIR = path.resolve(import.meta.dirname, "..", "uploads");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const UPLOADS_DIR = process.env.VERCEL ? "/tmp/uploads" : path.resolve(__dirname, "..", "uploads");
 let cloudinaryDisabled = false;
 // Helper function to upload buffer to Cloudinary
 const uploadToCloudinary = (fileBuffer) => {
